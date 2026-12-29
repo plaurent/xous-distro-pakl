@@ -3,13 +3,27 @@ Subject: [PATCH] Cargo.toml: use thin LTO for release builds
 
 Switch the release profile from `lto = "fat"` to `lto = "thin"`.
 
-This matches the profile the apps in this distro are developed and tested
-against on hardware. Fat LTO is the upstream default and still builds and
-links these apps, but the resulting binaries behave differently on device,
-so the distro pins the variant it is validated with.
+WHAT LTO DOES HERE
 
-Thin LTO is also substantially faster to link, which matters when
-rebuilding a ten-app image.
+Link Time Optimization lumps the whole program together so the linker can
+see what is actually used and drop what is not. That is very handy for
+saving storage on a small device -- but sometimes it gets too aggressive,
+and fat LTO is the more aggressive of the two modes.
+
+WHAT IT BREAKS
+
+With `lto = "fat"`, float routines reached through libm (which Xous pulls
+in via compiler_builtins) can be mis-eliminated. The visible symptom is in
+retrobasic: some trig functions such as SIN/COS/TAN return wrong values,
+and other functions crash outright. The code paths are ordinary f64
+methods, so the fault is in the optimisation, not in the callers.
+
+`lto = "thin"` keeps cross-crate optimisation but is far less eager about
+discarding symbols, and the same programs behave correctly. It also links
+substantially faster, which matters across ten apps.
+
+Fat LTO still builds and links everything, so this is not a compile fix
+-- the difference only shows up at runtime, on hardware.
 
 Nothing outside [profile.release] changes.
 ---

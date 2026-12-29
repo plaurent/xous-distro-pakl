@@ -74,16 +74,27 @@ it belongs in this distro.
 
 ### 0003 -- thin LTO
 
-Switches `[profile.release]` from upstream's `lto = "fat"` to `lto = "thin"`,
-matching the profile these apps are developed and tested against on hardware.
+Switches `[profile.release]` from upstream's `lto = "fat"` to `lto = "thin"`.
 
-Fat LTO builds and links them fine -- the distro builds either way -- but the
-resulting binaries behave differently **on device**, and thin is the variant
-that has been validated there. It also links considerably faster, which is
-noticeable across ten apps.
+**Why.** Link Time Optimization lumps the whole program together so the linker
+can see what is used and drop what is not -- very useful for saving storage on a
+small device, but sometimes it gets too aggressive, and `fat` is the more
+aggressive of the two modes. With `fat`, float routines reached through libm
+(via `compiler_builtins`) can be mis-eliminated: in retrobasic, some trig
+functions such as `SIN`/`COS`/`TAN` return wrong values and other functions
+crash outright. Those call sites are ordinary `f64` methods, so the fault is in
+the optimisation rather than the code.
 
-This is the one patch that affects every app in the image, so it is worth
-knowing it is applied even though no single app "needs" it.
+`thin` keeps cross-crate optimisation while being far less eager about
+discarding symbols, and the same programs behave correctly. It also links
+substantially faster, which matters across ten apps.
+
+Fat LTO still builds and links everything, so this is **not** a compile fix --
+the difference only appears at runtime, on hardware. That is also why it cannot
+be caught by a local build or by CI: both produce a valid image either way.
+
+This is the one patch that affects every app in the image, so it is worth knowing
+it is applied even though no single app "needs" it.
 
 **Upstream status: will probably not be merged** -- it is a project-wide build
 policy choice, not a bug fix. Expect to carry it.
