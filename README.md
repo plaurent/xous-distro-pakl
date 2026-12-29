@@ -2,12 +2,12 @@
 
 A *recipe* for building a Xous image containing a chosen set of out-of-tree apps.
 
-This repo is a **recipe**, not an application. It holds the app *set* (an
+This repo holds the app *set* (an
 `image.toml` pinning each app to a revision), the manifest fragments those apps
 contribute, a small `sync.sh` that vendors everything into a xous-core checkout,
 and a handful of patches carrying changes xous-core does not yet have.
 
-It contains **no application code**. The patches are the one exception: they are
+It contains **no application code**, but it does contain several patches which are
 small diffs against xous-core, kept here so the distro works against a stock
 upstream checkout instead of a fork.
 
