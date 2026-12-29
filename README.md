@@ -22,10 +22,9 @@ patches/          # xous-core diffs applied by sync.sh (see patches/README.md)
 sync.sh           # patch xous-core, vendor apps, place fragments
 ```
 
-There is no `fragments/` directory: menu entries are not copied into this repo.
-Each app's fragment is taken from its own repository, or -- for apps that ship
-inside xous-core -- lifted straight out of `apps/manifest.json` at the pinned
-revision (see below).
+Menu entries are not stored in this repo. `sync.sh` takes each app's fragment
+from that app's own repository, or -- for apps that ship inside xous-core --
+reads it out of `apps/manifest.json` at the pinned revision (see below).
 
 `sync.sh` requires **git, python3 and jq**. `jq` and `python3` do that
 extraction.
