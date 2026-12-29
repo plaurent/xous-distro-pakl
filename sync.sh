@@ -152,12 +152,18 @@ while IFS=$'\t' read -r name repo rev enabled fragment subdir; do
     fi
 
     if [[ $DRY_RUN -eq 0 ]]; then
-        current=$(git -C "$dest" rev-parse --short HEAD 2>/dev/null || echo "")
-        if [[ "$current" != "$rev"* ]]; then
-            note "checkout: $name -> $rev"
-            git -C "$dest" fetch --quiet --all --tags || true
-            if ! git -C "$dest" checkout --quiet "$rev" 2>/dev/null; then
-                die "$name: cannot check out '$rev' (try a full SHA or fetch the tag)"
+        # Compare *resolved* commits, not names: `rev` may be a branch, tag or SHA,
+        # and comparing "main" against a short SHA would always mismatch.
+        git -C "$dest" fetch --quiet --all --tags || true
+        want=$(git -C "$dest" rev-parse --verify --quiet "$rev^{commit}" 2>/dev/null || echo "")
+        if [[ -z "$want" ]]; then
+            die "$name: cannot resolve revision '$rev' after fetch (typo, or not fetched)"
+        fi
+        have=$(git -C "$dest" rev-parse --verify --quiet 'HEAD^{commit}' 2>/dev/null || echo "")
+        if [[ "$have" != "$want" ]]; then
+            note "checkout: $name -> $rev (${want:0:9})"
+            if ! git -C "$dest" checkout --quiet --detach "$want" 2>/dev/null; then
+                die "$name: cannot check out '$rev'"
             fi
         fi
     fi
