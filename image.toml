@@ -20,7 +20,7 @@
 # Pin a commit SHA, not a branch: a branch moves, so two people syncing a
 # week apart would silently build different trees. The patches in patches/ are
 # only guaranteed to apply to the revision named here.
-xous-core-rev = "d47c59d37"
+xous-core-rev = "d47c59d3784e04afaf4e54f150f5d0db562bf224"
 target = "precursor"
 
 # ---------------------------------------------------------------------------
@@ -30,58 +30,58 @@ target = "precursor"
 [[app]]
 name = "edlin"
 repo = "https://github.com/plaurent/xous-app-edlin"
-rev = "main"
+rev = "649837ee5de862f9433b68834681109d7b07d46e"
 
 # Named `email` (not `mail`) because xous-core already has a `libs/mail`
 # library; that collision is why the directory and package names agree here.
 [[app]]
 name = "email"
 repo = "https://github.com/plaurent/xous-app-email"
-rev = "main"
+rev = "491756a5c5010869b2739ff689e0cb90d04fe031"
 
 [[app]]
 name = "sidplayer"
 repo = "https://github.com/plaurent/xous-app-sidplayer"
-rev = "main"
+rev = "593119f9c9f68cd3019e991ebc7db5e42437453a"
 
 # Needs patches/0001-tls-probe-port.patch (Ollama serves TLS on its own port).
 [[app]]
 name = "ollama-client"
 repo = "https://github.com/plaurent/xous-app-ollama-client"
-rev = "main"
+rev = "493daff41ebb8c7bc83e4d6d6bd3364290f2900f"
 
 # Needs patches/0001-tls-probe-port.patch (IRC TLS is on 6697, not 443).
 [[app]]
 name = "irc-client"
 repo = "https://github.com/plaurent/xous-app-irc-client"
-rev = "main"
+rev = "b67d9025082f133945b614ed4b2cfb9d7e084af1"
 
 [[app]]
 name = "localwiki"
 repo = "https://github.com/plaurent/xous-app-localwiki"
-rev = "main"
+rev = "5114295fbb6900ad02b3f767ce37939938328e16"
 
 [[app]]
 name = "worldclock"
 repo = "https://github.com/plaurent/xous-app-worldclock"
-rev = "main"
+rev = "ad919adc838b8d60742c1cdafa45d8609fccda5c"
 
 [[app]]
 name = "paklis"
 repo = "https://github.com/plaurent/xous-app-paklis"
-rev = "main"
+rev = "969a0288965519a0e44968afa6486c1c181e599a"
 
 [[app]]
 name = "paklman"
 repo = "https://github.com/plaurent/xous-app-paklman"
-rev = "main"
+rev = "c702b3bbce4fe5fc168511611b6981535156f372"
 
 # Vendored C engine (AGPL-3.0); needs a RISC-V clang to cross-compile.
 # See the app's README for AMBER_CC / AMBER_AR.
 [[app]]
 name = "amber"
 repo = "https://github.com/plaurent/xous-app-amber"
-rev = "main"
+rev = "8926733a024d41bcaa5efb8f4b10e8a67ff629fb"
 
 # ---------------------------------------------------------------------------
 # Not yet buildable / not yet usable — kept for reference
