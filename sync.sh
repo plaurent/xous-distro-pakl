@@ -6,9 +6,16 @@
 #   ./sync.sh /path/to/xous-core            # check out/update every enabled app
 #   ./sync.sh /path/to/xous-core --clean    # also remove apps not in image.toml
 #   ./sync.sh /path/to/xous-core --dry-run  # show what would happen
+#   ./sync.sh --apps-only                   # print the enabled app names, one per line
 #
 # Idempotent: re-running only fetches and checks out what is missing or at the
 # wrong revision. Requires git; no other dependencies.
+#
+# `--apps-only` needs no arguments and does not touch the filesystem. It exists so
+# that the image.toml app list can be handed to xtask, which takes apps as
+# POSITIONAL arguments and otherwise builds an image with no apps in it:
+#
+#     cargo xtask app-image $(./sync.sh --apps-only)
 
 set -euo pipefail
 
@@ -18,23 +25,38 @@ IMAGE_TOML="${SCRIPT_DIR}/image.toml"
 die() { echo "sync: error: $*" >&2; exit 1; }
 note() { echo "sync: $*"; }
 
-[[ $# -ge 1 ]] || die "usage: $0 /path/to/xous-core [--clean] [--dry-run]"
-XOUS_DIR="$1"; shift
-
+APPS_ONLY=0
+XOUS_DIR=""
 CLEAN=0
 DRY_RUN=0
 for arg in "$@"; do
     case "$arg" in
-        --clean)   CLEAN=1 ;;
-        --dry-run) DRY_RUN=1 ;;
-        *) die "unknown argument: $arg" ;;
+        --clean)     CLEAN=1 ;;
+        --dry-run)   DRY_RUN=1 ;;
+        --apps-only) APPS_ONLY=1 ;;
+        -*)          die "unknown flag: $arg" ;;
+        *)
+            [[ -z "$XOUS_DIR" ]] || die "unexpected extra argument: $arg"
+            XOUS_DIR="$arg"
+            ;;
     esac
 done
 
 [[ -f "$IMAGE_TOML" ]] || die "missing $IMAGE_TOML"
-[[ -d "$XOUS_DIR" ]] || die "not a directory: $XOUS_DIR"
-[[ -f "$XOUS_DIR/xtask/src/app_manifest.rs" ]] || \
-    die "$XOUS_DIR does not look like a xous-core checkout (no xtask/src/app_manifest.rs)"
+
+if [[ $APPS_ONLY -eq 0 ]]; then
+    if [[ -z "$XOUS_DIR" ]]; then
+        echo "sync: usage: $0 /path/to/xous-core [--clean] [--dry-run]" >&2
+        echo "sync:        $0 --apps-only" >&2
+        exit 1
+    fi
+    [[ -d "$XOUS_DIR" ]] || die "not a directory: $XOUS_DIR"
+    [[ -f "$XOUS_DIR/xtask/src/app_manifest.rs" ]] || \
+        die "$XOUS_DIR does not look like a xous-core checkout (no xtask/src/app_manifest.rs)"
+else
+    [[ $CLEAN -eq 0 ]] || die "--apps-only does not combine with --clean"
+    [[ $DRY_RUN -eq 0 ]] || die "--apps-only does not combine with --dry-run"
+fi
 
 # ---------------------------------------------------------------------------
 # Minimal TOML reader.
@@ -81,6 +103,43 @@ distro_rev=$(printf '%s\n' "$PARSED" | awk -F'\t' '$1=="distro" && $2=="xous-cor
 distro_target=$(printf '%s\n' "$PARSED" | awk -F'\t' '$1=="distro" && $2=="target" {print $3; exit}')
 
 [[ -n "$distro_rev" ]] || die "image.toml: [distro] xous-core-rev is required"
+
+# ---------------------------------------------------------------------------
+# App table, parsed once and reused by every mode.
+#
+# Emits one tab-separated record per [[app]] block:
+#   name, repo, rev, enabled, fragment, subdir
+# ---------------------------------------------------------------------------
+app_records() {
+    printf '%s\n' "$PARSED" | awk -F'\t' '
+        $1=="app" {
+            if ($2=="name" && (name != "")) { flush(); }
+            if ($2=="name") { name=$3; next }
+            if ($2=="repo") { repo=$3; next }
+            if ($2=="rev") { rev=$3; next }
+            if ($2=="enabled") { enabled=$3; next }
+            if ($2=="fragment") { fragment=$3; next }
+            if ($2=="subdir") { subdir=$3; next }
+        }
+        END { flush() }
+        function flush() {
+            if (name == "") return
+            printf "%s\t%s\t%s\t%s\t%s\t%s\n", name, repo, rev, (enabled==""?"true":enabled), (fragment==""?"manifest.json":fragment), subdir
+            name=""; repo=""; rev=""; enabled=""; fragment=""; subdir=""
+        }
+    '
+}
+
+# Enabled app names, in image.toml order.
+enabled_app_names() {
+    app_records | awk -F'\t' '$4=="true" { print $1 }'
+}
+
+if [[ $APPS_ONLY -eq 1 ]]; then
+    # Nothing else is needed: no xous-core checkout, no filesystem changes.
+    enabled_app_names
+    exit 0
+fi
 
 # ---------------------------------------------------------------------------
 # Warn (do not fail) if xous-core is at an unexpected revision.
@@ -141,24 +200,8 @@ mkdir -p "$FRAG_DIR"
 
 enabled_names=()
 
-# Read the app table, one field per line, grouped by record boundaries.
-printf '%s\n' "$PARSED" | awk -F'\t' '
-    $1=="app" {
-        if ($2=="name" && (name != "")) { flush(); }
-        if ($2=="name") { name=$3; next }
-        if ($2=="repo") { repo=$3; next }
-        if ($2=="rev") { rev=$3; next }
-        if ($2=="enabled") { enabled=$3; next }
-        if ($2=="fragment") { fragment=$3; next }
-        if ($2=="subdir") { subdir=$3; next }
-    }
-    END { flush() }
-    function flush() {
-        if (name == "") return
-        printf "%s\t%s\t%s\t%s\t%s\t%s\n", name, repo, rev, (enabled==""?"true":enabled), (fragment==""?"manifest.json":fragment), subdir
-        name=""; repo=""; rev=""; enabled=""; fragment=""; subdir=""
-    }
-' > /tmp/.xous-sync-apps.$$ || die "failed to parse image.toml"
+# Parse the app table (see app_records above).
+app_records > /tmp/.xous-sync-apps.$$ || die "failed to parse image.toml"
 
 trap 'rm -f /tmp/.xous-sync-apps.$$' EXIT
 
@@ -257,11 +300,14 @@ fi
 if [[ $DRY_RUN -eq 1 ]]; then
     note "dry run complete"
 else
+    # Note: `distro_target` records the intended board but is NOT a command-line
+    # argument -- `cargo xtask app-image` takes no target argument ("precursor" is
+    # not one). Apps, however, ARE positional arguments, and omitting them builds
+    # an image with no apps in it, so always pass the list from image.toml.
     note "done. build with:"
-    # `distro_target` records the intended board but is NOT a command-line
-    # argument: `cargo xtask app-image` takes no target argument ("precursor" is
-    # not one), and any positional args after the subcommand are an explicit app
-    # list rather than a target.
     [[ -n "$distro_target" ]] && note "target: $distro_target (from image.toml [distro])"
-    note "  cd $XOUS_DIR && cargo xtask app-image"
+    note ""
+    note "  cd $XOUS_DIR && cargo xtask app-image ${enabled_names[*]}"
+    note ""
+    note "(add -xip after 'app-image' for the XIP variant)"
 fi

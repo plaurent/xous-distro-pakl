@@ -72,9 +72,32 @@ If you clone nothing, step 3 still produces a working image.
 
 ```sh
 ./sync.sh ~/Code/xous-core             # patch xous-core, vendor apps, place fragments
-cd ~/Code/xous-core
-cargo xtask app-image                  # add `-xip` for the XIP variant
+
+APPS=$(./sync.sh --apps-only | tr '\n' ' ')   # e.g. "edlin email sidplayer ..."
+cd ~/Code/xous-core && cargo xtask app-image $APPS
 ```
+
+**The app list in the command matters.** `app-image` takes apps as *positional
+arguments*, and omitting them produces an image with **no apps in it** -- not
+"all apps". `--apps-only` prints exactly the enabled apps from `image.toml`, one
+per line, so the build always matches what you vendored:
+
+```sh
+$ ./sync.sh --apps-only
+edlin
+email
+sidplayer
+...
+```
+
+`sync.sh` prints the finished command for you at the end of a successful run, so
+copying it from there is the simplest path:
+
+```
+sync:   cd ~/Code/xous-core && cargo xtask app-image edlin email sidplayer ...
+```
+
+Add `-xip` to the subcommand for the XIP variant: `cargo xtask app-image-xip ...`.
 
 `sync.sh` is idempotent: it applies any outstanding xous-core patches, clones
 anything missing, places the manifest fragments, and copies app sources into
@@ -82,6 +105,29 @@ place. Re-running is a no-op.
 
 Preview without touching anything with `./sync.sh <dir> --dry-run`, and prune
 apps that are no longer in `image.toml` with `--clean`.
+
+### Building an image with only some of the apps
+
+To restrict an image, **edit `image.toml`** -- clone fewer repos and sync will
+simply clone the rest for you. Either delete the `[[app]]` block, or set
+`enabled = false` to keep the entry as documentation:
+
+```toml
+[[app]]
+name = "sigchat"
+repo = "https://github.com/betrusted-io/sigchat"
+rev = "main"
+enabled = false
+```
+
+Then `./sync.sh <dir> --clean` removes the now-unwanted checkouts and fragments,
+and `--apps-only` reflects the reduced set. The shipped `image.toml` has sigchat
+disabled, so a default build already excludes it.
+
+Note that `sync.sh` still *clones* every enabled app even if you have already
+hand-cloned a subset -- that is intentional, so a partially set-up tree converges
+to a complete one. It is only the build's app list, via `--apps-only`, that
+narrows the image.
 
 ### Caveat: `sync.sh` moves an existing clone to the pinned revision
 
