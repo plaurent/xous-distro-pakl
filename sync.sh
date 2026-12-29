@@ -145,15 +145,18 @@ fi
 # Warn (do not fail) if xous-core is at an unexpected revision.
 # ---------------------------------------------------------------------------
 if git -C "$XOUS_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-    have=$(git -C "$XOUS_DIR" rev-parse --short HEAD 2>/dev/null || echo "?")
-    if [[ "$have" != "$distro_rev" && "$distro_rev" != "$have"* ]]; then
-        case "$distro_rev" in
-            "$have"*) ;;
-            *)
-                note "warning: xous-core is at $have, image.toml pins $distro_rev"
-                note "         (build anyway, but mismatches usually fail to compile)"
-                ;;
-        esac
+    # Compare full SHAs: image.toml pins 40 hex chars, so resolving HEAD to a
+    # short SHA here would never match and would always warn.
+    have=$(git -C "$XOUS_DIR" rev-parse HEAD 2>/dev/null || echo "")
+    # The pin may legitimately be a short SHA or a branch/tag name; resolve it
+    # the same way so both sides are comparable.
+    want=$(git -C "$XOUS_DIR" rev-parse --verify --quiet "${distro_rev}^{commit}" 2>/dev/null || echo "")
+    if [[ -z "$want" ]]; then
+        note "warning: image.toml pins '$distro_rev', which does not resolve in $XOUS_DIR"
+        note "         (build anyway, but the patches may not apply)"
+    elif [[ "$have" != "$want" ]]; then
+        note "warning: xous-core is at ${have:0:9}, image.toml pins ${want:0:9}"
+        note "         (build anyway, but mismatches usually fail to compile)"
     fi
 else
     note "note: $XOUS_DIR is not a git checkout; skipping revision check"

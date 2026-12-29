@@ -40,8 +40,16 @@ sync.sh           # patch xous-core, vendor apps, place fragments
 
 ```sh
 git clone https://github.com/betrusted-io/xous-core.git
-git -C xous-core checkout dev          # or a tag this distro targets
+git -C xous-core checkout d47c59d3784e04afaf4e54f150f5d0db562bf224
 ```
+
+That SHA is `[distro] xous-core-rev` in `image.toml`, and the patches in
+`patches/` are developed against it. If you checkout a **branch** such as `dev`
+instead, it will drift away from the pin and `sync.sh` will warn; a later
+`dev` may also stop accepting the patches.
+
+A branch works if you are happy to re-pin the patches -- `sync.sh` names
+any patch that fails to apply.
 
 ### 2. Clone the apps you want (optional)
 
