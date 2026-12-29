@@ -2,30 +2,36 @@
 
 A *recipe* for building a Xous image containing a chosen set of out-of-tree apps.
 
-This repo holds **no code**. It contains an `image.toml` (the app set, pinned to
-revisions), the manifest fragments those apps contribute, and a small sync script
-that vendors everything into a xous-core checkout so that
-`cargo xtask app-image` can build it.
+This repo is a **recipe**, not an application. It holds the app *set* (an
+`image.toml` pinning each app to a revision), the manifest fragments those apps
+contribute, a small `sync.sh` that vendors everything into a xous-core checkout,
+and a handful of patches carrying changes xous-core does not yet have.
 
-That split is deliberate:
+It contains **no application code**. The patches are the one exception: they are
+small diffs against xous-core, kept here so the distro works against a stock
+upstream checkout instead of a fork.
+
+The split is deliberate:
 
 | Concern | Lives in |
 | --- | --- |
-| Manifest merging, menu generation, image build | **xous-core** (`xtask`) |
+| Menu generation, image build | **xous-core** (`xtask`) |
+| Fragment merging into the menu | **xous-core**, via `patches/0000` until it is upstream |
 | Each app's manifest fragment + source | **that app's own repo** |
 | *Which* apps, at *which revisions* | **here** |
 
 The tooling belongs upstream because menu generation (`generate_app_menus`) runs
-in-process during the build and reads the tree it is building. The app set
-belongs here because it changes for reasons the tool should not care about.
+in-process during the build and reads the tree it is building -- it cannot be
+done from outside that tree. The app set belongs here because it changes for
+reasons the tool should not care about.
 
 ## Layout
 
 ```
 image.toml        # the app set: name, source, revision
 fragments/        # per-app manifest.json fragments (copied in by sync.sh)
-patches/          # small xous-core library patches, applied by sync.sh
-sync.sh           # vendor apps into a xous-core checkout
+patches/          # xous-core diffs applied by sync.sh (see patches/README.md)
+sync.sh           # patch xous-core, vendor apps, place fragments
 ```
 
 ## Using it
@@ -212,6 +218,43 @@ If the app needs the `gam` menu sub-heading, add `"submenu": N`.
 2. Copy the app's `manifest.json` into `fragments/<name>.json`
    (or let `sync.sh` do it — see below).
 3. Run `./sync.sh <xous-core>` and build.
+
+## Reproducibility and pinning
+
+Two things must be pinned for a given image to be rebuildable:
+
+1. **The xous-core revision** -- `[distro] xous-core-rev`. Use a commit SHA.
+   The patches in `patches/` are only tested against this revision; if upstream
+   moves, a patch may stop applying, and `sync.sh` will stop with an error
+   naming it rather than building something subtly different.
+
+2. **Every app revision** -- each `[[app]] rev`. Use a commit SHA.
+
+`rev = "main"` is accepted (`sync.sh` resolves any branch, tag or SHA), but it
+makes the build **not reproducible**: the same `image.toml` checked out next week
+gets different code. Pin a SHA once you are publishing an image that anyone else
+might rebuild.
+
+To pin the current tips:
+
+```sh
+# from a xous-core checkout
+git -C <app-clone> rev-parse HEAD      # per app
+```
+
+Bump the pins deliberately -- `xous-core-rev` first, then the apps -- and note
+that a pinned SHA **must be pushed** to the app's remote. `sync.sh` clones over
+the network, so a SHA that only exists locally fails for everyone else with
+`cannot resolve revision`.
+
+A signed image also needs an **annotated tag** in the xous-core checkout:
+`xous-sign-image` derives the embedded semver from `git describe`. An untagged
+clone fails with `SemVer::from_git: no major version`. CI works around this via
+`GITHUB_SHA`, but a local fork without annotated tags needs:
+
+```sh
+git tag -a v0.10.0 -m "local build baseline"
+```
 
 ## Notes and limits
 

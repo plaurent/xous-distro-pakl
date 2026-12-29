@@ -6,7 +6,9 @@
 # Fields:
 #   name     - directory name under apps/; must match the crate directory name
 #   repo     - git URL
-#   rev      - tag, branch or commit (a commit SHA is strongly preferred)
+#   rev      - a commit SHA for anything reproducible. A branch name ("main")
+#              is accepted but means the build is not reproducible: the same
+#              image.toml would check out different code next week.
 #   enabled  - optional, default true; set false to keep the entry but skip it
 #   fragment - optional, default "manifest.json" at the app repo root
 #   subdir   - optional, for apps that live inside a monorepo
@@ -14,6 +16,10 @@
 [distro]
 # The xous-core revision this app set is built and tested against.
 # Bump this before bumping the apps.
+#
+# Pin a commit SHA, not a branch: a branch moves, so two people syncing a
+# week apart would silently build different trees. The patches in patches/ are
+# only guaranteed to apply to the revision named here.
 xous-core-rev = "d47c59d37"
 target = "precursor"
 
