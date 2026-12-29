@@ -116,6 +116,27 @@ place. Re-running is a no-op.
 Preview without touching anything with `./sync.sh <dir> --dry-run`, and prune
 apps that are no longer in `image.toml` with `--clean`.
 
+## App repositories
+
+Each app in `image.toml` lives in its own repository, with its own README,
+screenshots and license:
+
+| App | Repository |
+| --- | --- |
+| `edlin` | <https://github.com/plaurent/xous-app-edlin> |
+| `email` | <https://github.com/plaurent/xous-app-email> |
+| `sidplayer` | <https://github.com/plaurent/xous-app-sidplayer> |
+| `ollama-client` | <https://github.com/plaurent/xous-app-ollama-client> |
+| `irc-client` | <https://github.com/plaurent/xous-app-irc-client> |
+| `localwiki` | <https://github.com/plaurent/xous-app-localwiki> |
+| `worldclock` | <https://github.com/plaurent/xous-app-worldclock> |
+| `paklis` | <https://github.com/plaurent/xous-app-paklis> |
+| `paklman` | <https://github.com/plaurent/xous-app-paklman> |
+| `amber` | <https://github.com/plaurent/xous-app-amber> |
+
+`vault` is the exception: it ships inside xous-core itself (`apps/vault/`) and
+has no repository of its own, so it is marked `in-tree = true` in `image.toml`.
+
 ## How an app participates
 
 An app repo needs exactly one thing to be usable here — a `manifest.json` at its
