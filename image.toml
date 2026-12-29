@@ -71,16 +71,16 @@ name = "paklman"
 repo = "https://github.com/plaurent/xous-app-paklman"
 rev = "main"
 
-# ---------------------------------------------------------------------------
-# Not yet buildable / not yet usable — kept for reference
-# ---------------------------------------------------------------------------
-
-# Scaffold only: the app has no Cargo.toml yet, so it cannot build.
+# Vendored C engine (AGPL-3.0); needs a RISC-V clang to cross-compile.
+# See the app's README for AMBER_CC / AMBER_AR.
 [[app]]
 name = "amber"
 repo = "https://github.com/plaurent/xous-app-amber"
 rev = "main"
-enabled = false
+
+# ---------------------------------------------------------------------------
+# Not yet buildable / not yet usable — kept for reference
+# ---------------------------------------------------------------------------
 
 # Needs a specific xous-core fork (see its BUILDING.md), which conflicts with
 # the unmodified-upstream approach used here. Enable only if you switch
