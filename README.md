@@ -16,11 +16,12 @@ The split is deliberate:
 | Concern | Lives in |
 | --- | --- |
 | Menu generation, image build | **xous-core** (`xtask`) |
-| Fragment merging into the menu | **xous-core**, via `patches/0000` until it is upstream |
-| Each app's manifest fragment + source | **that app's own repo** |
+| Merging of fragments into the menu | **xous-core**, via `patches/0000` until it is upstream |
+| Each app's manifest fragment + source | **each app's repo** |
 | *Which* apps, at *which revisions* | **here** |
 
-The tooling belongs upstream because menu generation (`generate_app_menus`) runs
+Although currently a patch in this repo (0000), the tooling for integrating fragments into the Xous menu
+ultimately belongs upstream because menu generation (`generate_app_menus`) runs
 in-process during the build and reads the tree it is building -- it cannot be
 done from outside that tree. The app set belongs here because it changes for
 reasons the tool should not care about.
@@ -39,6 +40,7 @@ sync.sh           # patch xous-core, vendor apps, place fragments
 ### 1. Clone xous-core
 
 ```sh
+cd ~/Code
 git clone https://github.com/betrusted-io/xous-core.git
 git -C xous-core checkout d47c59d3784e04afaf4e54f150f5d0db562bf224
 ```
