@@ -18,10 +18,17 @@ upstream checkout instead of a fork.
 
 ```
 image.toml        # the app set: name, source, revision
-fragments/        # per-app manifest.json fragments (copied in by sync.sh)
 patches/          # xous-core diffs applied by sync.sh (see patches/README.md)
 sync.sh           # patch xous-core, vendor apps, place fragments
 ```
+
+There is no `fragments/` directory: menu entries are not copied into this repo.
+Each app's fragment is taken from its own repository, or -- for apps that ship
+inside xous-core -- lifted straight out of `apps/manifest.json` at the pinned
+revision (see below).
+
+`sync.sh` requires **git, python3 and jq**. `jq` and `python3` do that
+extraction.
 
 ## Using it
 
@@ -137,11 +144,41 @@ All five languages are required; `generate_app_menus` emits every locale into
 
 If the app needs the `gam` menu sub-heading, add `"submenu": N`.
 
+### Apps that ship inside xous-core (`in-tree = true`)
+
+Some apps live in xous-core itself (`apps/vault/`, `apps/mtxcli/`, …). They must
+stay there -- they use `path = "../../…"` dependencies and are already workspace
+members -- so `image.toml` marks them `in-tree = true` and `sync.sh` does not
+clone them:
+
+```toml
+[[app]]
+name = "vault"
+in-tree = true
+```
+
+Their menu entry lives in xous-core's *shared* `apps/manifest.json`, not in a
+per-app file. Rather than keep a hand-copied duplicate here (which silently goes
+stale whenever `xous-core-rev` is bumped), `sync.sh` extracts the block at sync
+time with:
+
+```sh
+jq --arg n vault '{($n): .[$n]}' apps/manifest.json
+```
+
+and reports `fragment: vault <- apps/manifest.json`. If `vault` is missing from
+that manifest at the pinned revision, sync fails with an error naming it rather
+than building an image with no menu entry.
+
+An `in-tree` app may still ship its own `apps/<name>/manifest.json`; that takes
+precedence if present.
+
 ## Adding an app
 
-1. Add a `[[app]]` block to `image.toml` with `name`, `repo`, and `rev`.
-2. Copy the app's `manifest.json` into `fragments/<name>.json`
-   (or let `sync.sh` do it — see below).
+1. Add a `[[app]]` block to `image.toml` with `name`, `repo`, and `rev`
+   (or just `name` and `in-tree = true` if it ships inside xous-core).
+2. Make sure the app provides a `manifest.json` — in its own repo, or, for an
+   in-tree app, as an entry in xous-core's `apps/manifest.json`.
 3. Run `./sync.sh <xous-core>` and build.
 
 ## Reproducibility and pinning

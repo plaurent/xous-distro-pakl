@@ -9,7 +9,10 @@
 #   ./sync.sh --apps-only                   # print the enabled app names, one per line
 #
 # Idempotent: re-running only fetches and checks out what is missing or at the
-# wrong revision. Requires git; no other dependencies.
+# wrong revision.
+#
+# Requirements: git, python3 and jq. jq and python3 are used to lift an app's
+# menu entry out of xous-core's shared apps/manifest.json for in-tree apps.
 #
 # `--apps-only` needs no arguments and does not touch the filesystem. It exists so
 # that the image.toml app list can be handed to xtask, which takes apps as
@@ -43,6 +46,14 @@ for arg in "$@"; do
 done
 
 [[ -f "$IMAGE_TOML" ]] || die "missing $IMAGE_TOML"
+
+# Hard requirements. jq/python3 read xous-core's shared apps/manifest.json so
+# that in-tree apps get their menu entry straight from the tree at the pinned
+# revision, instead of from a hand-copied snapshot that can fall behind.
+for tool in git python3 jq; do
+    command -v "$tool" >/dev/null 2>&1 || \
+        die "required tool not found: $tool (install it, or use a machine that has it)"
+done
 
 if [[ $APPS_ONLY -eq 0 ]]; then
     if [[ -z "$XOUS_DIR" ]]; then
@@ -199,6 +210,31 @@ if [[ -d "$PATCH_DIR" ]]; then
     done
 fi
 
+
+# ---------------------------------------------------------------------------
+# Lift a single app's menu entry out of xous-core's shared apps/manifest.json.
+#
+# Usage: extract_shared_fragment <xous-core-dir> <app-name> <out-file>
+#
+# jq does the JSON work; python3 re-serialises so the output is stable
+# (indent=4, no ASCII escaping, trailing newline) and therefore deterministic
+# regardless of how upstream formats the file.
+# ---------------------------------------------------------------------------
+extract_shared_fragment() {
+    local root="$1" name="$2" out="$3"
+    local manifest="$root/apps/manifest.json"
+
+    if [[ ! -f "$manifest" ]]; then
+        die "no $manifest in the xous-core checkout (cannot build a fragment for '$name')"
+    fi
+    if ! jq -e --arg n "$name" 'has($n)' "$manifest" >/dev/null 2>&1; then
+        die "'$name' has no entry in $manifest -- add it upstream, or pin a revision that has it"
+    fi
+    jq --arg n "$name" '{($n): .[$n]}' "$manifest" \
+        | python3 -c 'import json,sys; d=json.load(sys.stdin); json.dump(d, sys.stdout, indent=4, ensure_ascii=False); sys.stdout.write("\n")' \
+        > "$out" || die "failed to extract '$name' from $manifest"
+}
+
 # ---------------------------------------------------------------------------
 # Vendor each app.
 # ---------------------------------------------------------------------------
@@ -232,21 +268,26 @@ while IFS='|' read -r name repo rev enabled fragment subdir intree; do
             die "$name: in-tree app not found at apps/$name/ (check xous-core-rev)"
         fi
         note "in-tree: $name (from apps/$name/, follows xous-core-rev)"
-        # Only the fragment needs installing; skip the clone/checkout machinery.
+
+        # Menu entry. Prefer a manifest in the app's own directory, else lift the
+        # block out of xous-core's shared apps/manifest.json. There is no
+        # hand-copied fallback: the shared manifest is always present at every
+        # revision, so a local copy could only ever be a stale duplicate.
         frag_src="$APPS_DIR/$name/$fragment"
-        frag_local="$SCRIPT_DIR/fragments/$name.json"
         if [[ -f "$frag_src" ]]; then
-            [[ $DRY_RUN -eq 1 ]] || { cp "$frag_src" "$FRAG_DIR/$name.json"; note "fragment: $name <- $fragment"; }
-            [[ $DRY_RUN -eq 1 ]] && note "would install fragment: apps/$name/$fragment -> apps/fragments/$name.json"
-        elif [[ -f "$frag_local" ]]; then
             if [[ $DRY_RUN -eq 1 ]]; then
-                note "would install fragment: fragments/$name.json -> apps/fragments/$name.json"
+                note "would install fragment: apps/$name/$fragment -> apps/fragments/$name.json"
             else
-                cp "$frag_local" "$FRAG_DIR/$name.json"
-                note "fragment: $name <- (distro copy)"
+                cp "$frag_src" "$FRAG_DIR/$name.json"
+                note "fragment: $name <- $fragment"
             fi
         else
-            note "warning: $name has no manifest.json; it will not appear in the app menu"
+            if [[ $DRY_RUN -eq 1 ]]; then
+                note "would extract fragment for $name from apps/manifest.json"
+            else
+                extract_shared_fragment "$XOUS_DIR" "$name" "$FRAG_DIR/$name.json"
+                note "fragment: $name <- apps/manifest.json"
+            fi
         fi
         continue
     fi
@@ -287,8 +328,9 @@ while IFS='|' read -r name repo rev enabled fragment subdir intree; do
     if [[ -n "$subdir" ]]; then
         frag_src="$dest/$subdir/$fragment"
     fi
-    # Fall back to a per-app fragment shipped in this distro.
-    frag_local="$SCRIPT_DIR/fragments/$name.json"
+    # Menu entry. Out-of-tree apps are expected to carry their own manifest; if
+    # one is missing, say so plainly rather than papering over it with a local
+    # copy -- a stale duplicate is harder to diagnose than an obvious warning.
     if [[ -f "$frag_src" ]]; then
         if [[ $DRY_RUN -eq 1 ]]; then
             note "would install fragment: apps/$name/$fragment -> apps/fragments/$name.json"
@@ -296,15 +338,8 @@ while IFS='|' read -r name repo rev enabled fragment subdir intree; do
             cp "$frag_src" "$FRAG_DIR/$name.json"
             note "fragment: $name <- $fragment"
         fi
-    elif [[ -f "$frag_local" ]]; then
-        if [[ $DRY_RUN -eq 1 ]]; then
-            note "would install fragment: fragments/$name.json -> apps/fragments/$name.json"
-        else
-            cp "$frag_local" "$FRAG_DIR/$name.json"
-            note "fragment: $name <- (distro copy)"
-        fi
     else
-        note "warning: $name has no manifest.json; it will not appear in the app menu"
+        note "warning: $name has no manifest.json in its repository; it will not appear in the app menu"
     fi
 done < /tmp/.xous-sync-apps.$$
 
