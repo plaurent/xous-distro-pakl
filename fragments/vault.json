@@ -1,0 +1,15 @@
+{
+    "vault": {
+        "context_name": "Key Vault",
+        "menu_name": {
+            "appmenu.vault": {
+                "en": "Key Vault",
+                "en-tts": "Key Vault",
+                "fr": "Coffre de clés",
+                "ja": "キーボールト",
+                "zh": "密钥库"
+            }
+        },
+        "submenu": 1
+    }
+}
