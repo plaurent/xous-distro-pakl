@@ -53,11 +53,19 @@ checkout — **not** as a fork.
 | --- | --- |
 | `0001-tls-probe-port.patch` | `ollama-client`, `irc-client`, `mail` |
 
-Why it is needed: `Tls::probe()` hardcodes port 443, so an app talking to a TLS
-service on any other port (IRC on 6697, Ollama on 11434, IMAPS on 993) can never
+**0001** — `Tls::probe()` hardcodes port 443, so an app talking to a TLS service
+on any other port (IRC on 6697, Ollama on 11434, IMAPS 993 / SMTPS 465) can never
 run the trust-on-first-use flow and fails closed. The patch adds
 `Tls::probe_port(host, port)` and makes `probe` a wrapper for `(host, 443)`, so
 nothing existing changes behaviour.
+
+**0002** — adds `libs/mail`, a synchronous SMTP/IMAP client with no async
+runtime, and registers it as a workspace member. This is new functionality
+rather than a fix, so it is a harder sell upstream than 0001.
+
+One `paklapps` change is deliberately **not** carried: a personal
+`SYSTEM_STYLE` font-size tweak in `services/gam/src/lib.rs`, which would alter
+every app's appearance in a shared image.
 
 `sync.sh` applies each patch only if it is not already present, and stops with an
 error naming the patch if the upstream code moved underneath it. See
