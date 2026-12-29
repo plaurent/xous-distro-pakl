@@ -16,10 +16,25 @@ This is deliberately **not** a fork. A patch:
 
 | Patch | Touches | Needed by |
 | --- | --- | --- |
+| `0000-app-manifest-fragments.patch` | `xtask/src/app_manifest.rs` (+ `app_manifest_fragments.md`) | **every out-of-tree app** |
 | `0001-tls-probe-port.patch` | `libs/tls/src/lib.rs` | `email`, `ollama-client`, `irc-client` |
 | `0002-libs-mail.patch` | adds `libs/mail/`, registers it in `Cargo.toml` | `email`, `edlin` |
 
-Both apply cleanly in sequence to `upstream/dev` and are `git am`-formatted.
+All three apply cleanly in sequence to `upstream/dev` and are `git am`-formatted.
+
+### 0000 -- app manifest fragments
+
+Without this, **no out-of-tree app can appear in the app menu at all**.
+`generate_app_menus` reads exactly one file, `apps/manifest.json`; anything a
+distro drops into `apps/fragments/` is silently ignored, and the app builds but
+never shows up in the launcher.
+
+The patch makes it merge `apps/<app>/manifest.json` for each app in the build and
+`apps/fragments/*.json`, with conflict detection and deterministic output. This is
+the one patch the distro genuinely cannot do without; the others are per-app.
+
+**Upstream status: not merged** (see `feat/app-manifest-merge`). If it lands,
+delete this file -- nothing else in the distro depends on the branch.
 
 ### 0001 — `Tls::probe_port`
 
@@ -73,6 +88,9 @@ the default app set's contract.
 ## How `sync.sh` applies them
 
 - Applied in filename order from `patches/*.patch`.
+Patches are named so they apply in dependency order: `0000` adds the manifest
+machinery, `0001`/`0002` add the TLS and mail libraries.
+
 - **Idempotent**: if `git apply --reverse --check` succeeds, the patch is already
   present and is skipped.
 - **Fails loudly**: if a patch neither applies nor is already applied, sync stops

@@ -270,6 +270,75 @@ while IFS=$'\t' read -r name repo rev enabled fragment subdir; do
 done < /tmp/.xous-sync-apps.$$
 
 # ---------------------------------------------------------------------------
+# Register the apps as workspace members.
+#
+# Cargo only builds crates that are members of the root workspace, so cloning an
+# app into apps/<name>/ is not enough: it must also be listed in the `members`
+# array of <xous-core>/Cargo.toml. We add a single line per app, marked with a
+# trailing comment so it is obvious which entries this script owns, and so
+# removing one again is safe.
+#
+# The edit is textual rather than a TOML round-trip: rewriting the file with a
+# parser would reflow the entire manifest (comments, ordering, formatting) and
+# produce a huge, unreviewable diff in a repository the user does not own.
+# ---------------------------------------------------------------------------
+CARGO_TOML="$XOUS_DIR/Cargo.toml"
+MEMBER_MARK="# added by xous-distro-pakl"
+
+# Is "apps/<name>" already a member (with or without our marker)?
+has_member() {
+    grep -qE "^[[:space:]]*\"apps/$1\"[[:space:]]*,[[:space:]]*($MEMBER_MARK)?[[:space:]]*$" "$CARGO_TOML"
+}
+
+add_member() {
+    local name="$1"
+    has_member "$name" && return 0
+    # Insert after the "members = [" line so we never disturb the rest of the file.
+    local tmp="$CARGO_TOML.sync.$$"
+    awk -v entry="  \"apps/$name\", $MEMBER_MARK" '
+        !done && /^members = \[/ { print; print entry; done=1; next }
+        { print }
+    ' "$CARGO_TOML" > "$tmp" || { rm -f "$tmp"; die "failed to edit $CARGO_TOML"; }
+    mv "$tmp" "$CARGO_TOML"
+}
+
+remove_member() {
+    local name="$1"
+    has_member "$name" || return 0
+    # Only remove entries this script added; a hand-written "apps/<name>," stays.
+    local tmp="$CARGO_TOML.sync.$$"
+    grep -vE "^[[:space:]]*\"apps/$name\"[[:space:]]*,[[:space:]]*$MEMBER_MARK[[:space:]]*$" "$CARGO_TOML" > "$tmp" \
+        || { rm -f "$tmp"; die "failed to edit $CARGO_TOML"; }
+    mv "$tmp" "$CARGO_TOML"
+}
+
+if [[ ! -f "$CARGO_TOML" ]]; then
+    note "warning: no $CARGO_TOML; skipping workspace-member registration"
+    note "         (apps will not build until they are listed in members)"
+else
+    [[ -f "$CARGO_TOML" ]] && grep -qE "^members = \[" "$CARGO_TOML" || \
+        note "warning: $CARGO_TOML has no 'members = [' line; skipping registration"
+
+    for name in "${enabled_names[@]:-}"; do
+        [[ -n "$name" ]] || continue
+        # Only register apps that are actually present and are a crate.
+        if [[ ! -f "$APPS_DIR/$name/Cargo.toml" ]]; then
+            note "warning: apps/$name has no Cargo.toml; not adding to workspace members"
+            continue
+        fi
+        if has_member "$name"; then
+            continue
+        fi
+        if [[ $DRY_RUN -eq 1 ]]; then
+            note "would register workspace member: apps/$name"
+        else
+            add_member "$name"
+            note "workspace member: apps/$name"
+        fi
+    done
+fi
+
+# ---------------------------------------------------------------------------
 # Optional cleanup of vendored apps no longer in image.toml.
 # ---------------------------------------------------------------------------
 if [[ $CLEAN -eq 1 ]]; then
@@ -289,6 +358,10 @@ if [[ $CLEAN -eq 1 ]]; then
                 note "remove stale app: apps/$base"
                 rm -rf "$d"
                 rm -f "$FRAG_DIR/$base.json"
+                if [[ -f "$CARGO_TOML" ]] && has_member "$base"; then
+                    remove_member "$base"
+                    note "workspace member: apps/$base (removed)"
+                fi
             fi
         fi
     done

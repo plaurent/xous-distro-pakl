@@ -150,9 +150,15 @@ Some apps need changes inside xous-core libraries. These are carried as
 `git`-format patches in `patches/`, applied to an otherwise unmodified upstream
 checkout — **not** as a fork.
 
+The distro therefore works against **stock `upstream/dev`** today. The patches
+are numbered in dependency order (`0000` first) and each one disappears the day
+its change lands upstream.
+
 | Patch | Needed by |
 | --- | --- |
+| `0000-app-manifest-fragments.patch` | **every out-of-tree app** (without it, nothing appears in the menu) |
 | `0001-tls-probe-port.patch` | `ollama-client`, `irc-client`, `email` |
+| `0002-libs-mail.patch` | `email`, `edlin` |
 
 **0001** — `Tls::probe()` hardcodes port 443, so an app talking to a TLS service
 on any other port (IRC on 6697, Ollama on 11434, IMAPS 993 / SMTPS 465) can never
@@ -215,8 +221,13 @@ If the app needs the `gam` menu sub-heading, add `"submenu": N`.
 - **Fragments must not collide.** Two apps claiming the same app key is a hard
   error in `generate_app_menus` (it panics with both file paths named). That is
   intentional — a silently wrong menu entry is very hard to debug on device.
-- **Edlin/amber/sigchat currently use `path = "../../../xous-core"`.** `sync.sh`
-  checks them out as siblings under `apps/`, so those relative paths resolve.
-  Apps that use git dependencies instead need no special handling.
+- **Apps use `path = "../../services/..."` dependencies**, so they must live at
+  `<xous-core>/apps/<name>/`. `sync.sh` handles that placement.
+- **Apps must be Cargo workspace members.** Cloning into `apps/` is not enough:
+  Cargo only builds crates listed in the root `Cargo.toml`'s `members` array.
+  `sync.sh` adds a `"apps/<name>", # added by xous-distro-pakl` line for each
+  app and removes it again on `--clean`. Entries *without* that marker are
+  treated as hand-written and left alone. The edit is textual, not a TOML
+  round-trip, so the diff stays to one line per app.
 - **Keep paths short.** Xous's log service dies if a source path exceeds ~128
   bytes, and `~/.cargo` paths count. Clone into a short directory.
