@@ -87,6 +87,13 @@ name = "amber"
 repo = "https://github.com/plaurent/xous-app-amber"
 rev = "8926733a024d41bcaa5efb8f4b10e8a67ff629fb"
 
+# Ships inside the xous-core checkout itself (apps/vault/), so it is not cloned:
+# it is already a workspace member and follows xous-core-rev. The manifest entry
+# lives in xous-core's shared apps/manifest.json, so it needs a fragment here.
+[[app]]
+name = "vault"
+in-tree = true
+
 # ---------------------------------------------------------------------------
 # Not yet buildable / not yet usable — kept for reference
 # ---------------------------------------------------------------------------
