@@ -1,0 +1,14 @@
+{
+    "amber": {
+        "context_name": "amber",
+        "menu_name": {
+            "appmenu.amber": {
+                "en": "Amber",
+                "en-tts": "Amber",
+                "fr": "Amber *EN*",
+                "ja": "Amber *EN*",
+                "zh": "Amber *EN*"
+            }
+        }
+    }
+}

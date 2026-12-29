@@ -1,0 +1,55 @@
+# The app set for this distro.
+#
+# Every app listed here is checked out into <xous-core>/apps/<name>/ by sync.sh
+# and its manifest fragment is installed into <xous-core>/apps/fragments/.
+#
+# Fields:
+#   name     - directory name under apps/; must match the crate directory name
+#   repo     - git URL
+#   rev      - tag, branch or commit (a commit SHA is strongly preferred)
+#   enabled  - optional, default true; set false to keep the entry but skip it
+#   fragment - optional, default "manifest.json" at the app repo root
+#   subdir   - optional, for apps that live inside a monorepo
+
+[distro]
+# The xous-core revision this app set is built and tested against.
+# Bump this before bumping the apps.
+xous-core-rev = "d47c59d37"
+target = "precursor"
+
+[[app]]
+name = "edlin"
+repo = "https://github.com/plaurent/xous-app-edlin"
+rev = "main"
+
+# NOTE: the mail crate's *package* name is `mailapp` (xous-core already has a
+# library called `mail`). The directory must stay `mail` for its relative paths
+# to resolve, but the manifest key and the app-image argument are `mailapp`.
+[[app]]
+name = "mail"
+repo = "https://github.com/plaurent/xous-app-mail"
+rev = "main"
+
+# Scaffold only: no Cargo.toml yet, so it cannot build. Enable once the crate
+# exists. See the app's README.
+[[app]]
+name = "amber"
+repo = "https://github.com/plaurent/xous-app-amber"
+rev = "main"
+enabled = false
+
+# sigchat needs a specific xous-core fork (see its BUILDING.md), so it is off by
+# default. To enable: point xous-core-rev at the fork's sigchat tag first.
+[[app]]
+name = "sigchat"
+repo = "https://github.com/betrusted-io/sigchat"
+rev = "main"
+enabled = false
+
+# Template for an app that lives on a branch of the xous-core monorepo rather
+# than in its own repo:
+# [[app]]
+# name = "mail"
+# repo = "git@github.com:plaurent/xous-core.git"
+# rev = "aebpbi+mail"
+# subdir = "apps/mail"

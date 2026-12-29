@@ -1,0 +1,224 @@
+#!/usr/bin/env bash
+#
+# sync.sh - vendor the apps described by image.toml into a xous-core checkout.
+#
+# Usage:
+#   ./sync.sh /path/to/xous-core            # check out/update every enabled app
+#   ./sync.sh /path/to/xous-core --clean    # also remove apps not in image.toml
+#   ./sync.sh /path/to/xous-core --dry-run  # show what would happen
+#
+# Idempotent: re-running only fetches and checks out what is missing or at the
+# wrong revision. Requires git; no other dependencies.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+IMAGE_TOML="${SCRIPT_DIR}/image.toml"
+
+die() { echo "sync: error: $*" >&2; exit 1; }
+note() { echo "sync: $*"; }
+
+[[ $# -ge 1 ]] || die "usage: $0 /path/to/xous-core [--clean] [--dry-run]"
+XOUS_DIR="$1"; shift
+
+CLEAN=0
+DRY_RUN=0
+for arg in "$@"; do
+    case "$arg" in
+        --clean)   CLEAN=1 ;;
+        --dry-run) DRY_RUN=1 ;;
+        *) die "unknown argument: $arg" ;;
+    esac
+done
+
+[[ -f "$IMAGE_TOML" ]] || die "missing $IMAGE_TOML"
+[[ -d "$XOUS_DIR" ]] || die "not a directory: $XOUS_DIR"
+[[ -f "$XOUS_DIR/xtask/src/app_manifest.rs" ]] || \
+    die "$XOUS_DIR does not look like a xous-core checkout (no xtask/src/app_manifest.rs)"
+
+# ---------------------------------------------------------------------------
+# Minimal TOML reader.
+#
+# We only need flat `key = "value"` pairs and `[[app]]` tables, so a full TOML
+# parser would be overkill and a dependency we do not want in a bootstrap script.
+# Emits tab-separated records on stdout.
+# ---------------------------------------------------------------------------
+parse_image_toml() {
+    awk '
+        function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+        function unquote(s) {
+            sub(/^"/, "", s); sub(/"$/, "", s)
+            return s
+        }
+        /^[ \t]*#/ { next }
+        /^[ \t]*$/ { next }
+        /^\[\[app\]\]/ { sect = "app"; next }
+        /^\[distro\]/ { sect = "distro"; next }
+        /^\[/ { sect = "other"; next }
+        {
+            if (sect == "other") next
+            eq = index($0, "=")
+            if (eq == 0) next
+            k = trim(substr($0, 1, eq - 1))
+            v = trim(substr($0, eq + 1))
+            v = unquote(v)
+            print sect "\t" k "\t" v
+        }
+    ' "$IMAGE_TOML"
+}
+
+PARSED="$(parse_image_toml)"
+
+distro_rev=""
+distro_target=""
+mapfile_list() {
+    # Portable "array from lines" without relying on bash4-only features being
+    # present everywhere; the script already requires bash, so this is fine.
+    "$@"
+}
+
+distro_rev=$(printf '%s\n' "$PARSED" | awk -F'\t' '$1=="distro" && $2=="xous-core-rev" {print $3; exit}')
+distro_target=$(printf '%s\n' "$PARSED" | awk -F'\t' '$1=="distro" && $2=="target" {print $3; exit}')
+
+[[ -n "$distro_rev" ]] || die "image.toml: [distro] xous-core-rev is required"
+
+# ---------------------------------------------------------------------------
+# Warn (do not fail) if xous-core is at an unexpected revision.
+# ---------------------------------------------------------------------------
+if git -C "$XOUS_DIR" rev-parse --git-dir >/dev/null 2>&1; then
+    have=$(git -C "$XOUS_DIR" rev-parse --short HEAD 2>/dev/null || echo "?")
+    if [[ "$have" != "$distro_rev" && "$distro_rev" != "$have"* ]]; then
+        case "$distro_rev" in
+            "$have"*) ;;
+            *)
+                note "warning: xous-core is at $have, image.toml pins $distro_rev"
+                note "         (build anyway, but mismatches usually fail to compile)"
+                ;;
+        esac
+    fi
+else
+    note "note: $XOUS_DIR is not a git checkout; skipping revision check"
+fi
+
+# ---------------------------------------------------------------------------
+# Vendor each app.
+# ---------------------------------------------------------------------------
+APPS_DIR="$XOUS_DIR/apps"
+FRAG_DIR="$APPS_DIR/fragments"
+mkdir -p "$FRAG_DIR"
+
+enabled_names=()
+
+# Read the app table, one field per line, grouped by record boundaries.
+printf '%s\n' "$PARSED" | awk -F'\t' '
+    $1=="app" {
+        if ($2=="name" && (name != "")) { flush(); }
+        if ($2=="name") { name=$3; next }
+        if ($2=="repo") { repo=$3; next }
+        if ($2=="rev") { rev=$3; next }
+        if ($2=="enabled") { enabled=$3; next }
+        if ($2=="fragment") { fragment=$3; next }
+        if ($2=="subdir") { subdir=$3; next }
+    }
+    END { flush() }
+    function flush() {
+        if (name == "") return
+        printf "%s\t%s\t%s\t%s\t%s\t%s\n", name, repo, rev, (enabled==""?"true":enabled), (fragment==""?"manifest.json":fragment), subdir
+        name=""; repo=""; rev=""; enabled=""; fragment=""; subdir=""
+    }
+' > /tmp/.xous-sync-apps.$$ || die "failed to parse image.toml"
+
+trap 'rm -f /tmp/.xous-sync-apps.$$' EXIT
+
+while IFS=$'\t' read -r name repo rev enabled fragment subdir; do
+    [[ -n "$name" ]] || continue
+    if [[ "$enabled" != "true" ]]; then
+        note "skip: $name (disabled)"
+        continue
+    fi
+    [[ -n "$repo" ]] || die "app '$name' has no repo"
+    [[ -n "$rev" ]] || die "app '$name' has no rev"
+    enabled_names+=("$name")
+
+    dest="$APPS_DIR/$name"
+    if [[ ! -d "$dest/.git" ]]; then
+        if [[ $DRY_RUN -eq 1 ]]; then
+            note "would clone $name from $repo -> apps/$name"
+            continue
+        fi
+        note "clone: $name <- $repo"
+        rm -rf "$dest"
+        git clone --quiet "$repo" "$dest" || die "clone failed for $name"
+    fi
+
+    if [[ $DRY_RUN -eq 0 ]]; then
+        current=$(git -C "$dest" rev-parse --short HEAD 2>/dev/null || echo "")
+        if [[ "$current" != "$rev"* ]]; then
+            note "checkout: $name -> $rev"
+            git -C "$dest" fetch --quiet --all --tags || true
+            if ! git -C "$dest" checkout --quiet "$rev" 2>/dev/null; then
+                die "$name: cannot check out '$rev' (try a full SHA or fetch the tag)"
+            fi
+        fi
+    fi
+
+    # Locate the manifest fragment, which may sit in a subdirectory.
+    frag_src="$dest/$fragment"
+    if [[ -n "$subdir" ]]; then
+        frag_src="$dest/$subdir/$fragment"
+    fi
+    # Fall back to a per-app fragment shipped in this distro.
+    frag_local="$SCRIPT_DIR/fragments/$name.json"
+    if [[ -f "$frag_src" ]]; then
+        if [[ $DRY_RUN -eq 1 ]]; then
+            note "would install fragment: apps/$name/$fragment -> apps/fragments/$name.json"
+        else
+            cp "$frag_src" "$FRAG_DIR/$name.json"
+            note "fragment: $name <- $fragment"
+        fi
+    elif [[ -f "$frag_local" ]]; then
+        if [[ $DRY_RUN -eq 1 ]]; then
+            note "would install fragment: fragments/$name.json -> apps/fragments/$name.json"
+        else
+            cp "$frag_local" "$FRAG_DIR/$name.json"
+            note "fragment: $name <- (distro copy)"
+        fi
+    else
+        note "warning: $name has no manifest.json; it will not appear in the app menu"
+    fi
+done < /tmp/.xous-sync-apps.$$
+
+# ---------------------------------------------------------------------------
+# Optional cleanup of vendored apps no longer in image.toml.
+# ---------------------------------------------------------------------------
+if [[ $CLEAN -eq 1 ]]; then
+    shopt -s nullglob
+    for d in "$APPS_DIR"/*/; do
+        base=$(basename "$d")
+        [[ "$base" == "fragments" ]] && continue
+        [[ -d "$d/.git" ]] || continue
+        keep=0
+        for n in "${enabled_names[@]:-}"; do
+            [[ "$n" == "$base" ]] && keep=1 && break
+        done
+        if [[ $keep -eq 0 ]]; then
+            if [[ $DRY_RUN -eq 1 ]]; then
+                note "would remove stale app: apps/$base"
+            else
+                note "remove stale app: apps/$base"
+                rm -rf "$d"
+                rm -f "$FRAG_DIR/$base.json"
+            fi
+        fi
+    done
+fi
+
+# ---------------------------------------------------------------------------
+# Summary
+# ---------------------------------------------------------------------------
+if [[ $DRY_RUN -eq 1 ]]; then
+    note "dry run complete"
+else
+    note "done. build with:"
+    note "  cd $XOUS_DIR && cargo xtask app-image ${distro_target}"
+fi

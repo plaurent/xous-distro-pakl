@@ -1,0 +1,14 @@
+{
+    "edlin": {
+        "context_name": "edlin",
+        "menu_name": {
+            "appmenu.edlin": {
+                "en": "Edlin editor",
+                "en-tts": "Edlin editor",
+                "fr": "Éditeur Edlin *EN*",
+                "ja": "Edlin エディタ *EN*",
+                "zh": "Edlin 编辑器 *EN*"
+            }
+        }
+    }
+}

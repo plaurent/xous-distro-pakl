@@ -1,0 +1,14 @@
+{
+    "mailapp": {
+        "context_name": "mail",
+        "menu_name": {
+            "appmenu.mailapp": {
+                "en": "Mail",
+                "en-tts": "Mail",
+                "fr": "Courrier",
+                "ja": "メール",
+                "zh": "邮件"
+            }
+        }
+    }
+}
