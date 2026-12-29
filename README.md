@@ -11,20 +11,8 @@ It contains **no application code**, but it does contain several patches which a
 small diffs against xous-core, kept here so the distro works against a stock
 upstream checkout instead of a fork.
 
-The split is deliberate:
+![Screenshot](./assets/xous-distro-app-menu.png)
 
-| Concern | Lives in |
-| --- | --- |
-| Menu generation, image build | **xous-core** (`xtask`) |
-| Merging of fragments into the menu | **xous-core**, via `patches/0000` until it is upstream |
-| Each app's manifest fragment + source | **each app's repo** |
-| *Which* apps, at *which revisions* | **here** |
-
-Although currently a patch in this repo (0000), the tooling for integrating fragments into the Xous menu
-ultimately belongs upstream because menu generation (`generate_app_menus`) runs
-in-process during the build and reads the tree it is building -- it cannot be
-done from outside that tree. The app set belongs here because it changes for
-reasons the tool should not care about.
 
 ## Layout
 
@@ -84,7 +72,7 @@ git clone https://github.com/plaurent/xous-app-paklman        xous-core/apps/pak
 
 If you clone nothing, step 3 still produces a working image.
 
-### 3. Sync and build
+### 3. Sync / Patch and build
 
 ```sh
 ./sync.sh ~/Code/xous-core             # patch xous-core, vendor apps, place fragments
@@ -121,90 +109,6 @@ place. Re-running is a no-op.
 
 Preview without touching anything with `./sync.sh <dir> --dry-run`, and prune
 apps that are no longer in `image.toml` with `--clean`.
-
-### Building an image with only some of the apps
-
-To restrict an image, **edit `image.toml`** -- clone fewer repos and sync will
-simply clone the rest for you. Either delete the `[[app]]` block, or set
-`enabled = false` to keep the entry as documentation:
-
-```toml
-[[app]]
-name = "sigchat"
-repo = "https://github.com/betrusted-io/sigchat"
-rev = "main"
-enabled = false
-```
-
-Then `./sync.sh <dir> --clean` removes the now-unwanted checkouts and fragments,
-and `--apps-only` reflects the reduced set. The shipped `image.toml` has sigchat
-disabled, so a default build already excludes it.
-
-Note that `sync.sh` still *clones* every enabled app even if you have already
-hand-cloned a subset -- that is intentional, so a partially set-up tree converges
-to a complete one. It is only the build's app list, via `--apps-only`, that
-narrows the image.
-
-### Caveat: `sync.sh` moves an existing clone to the pinned revision
-
-A pre-existing `apps/<name>/.git` is **never re-cloned or deleted**, so local
-commits are preserved. It *is* checked out to the revision in `image.toml`:
-
-- If that revision is a **branch** (e.g. `rev = "main"`) and your clone is on
-  that branch, nothing happens.
-- If it is a **pinned SHA**, the clone is checked out **detached** at that
-  commit. Your local work stays reachable via `git log --all` and
-  `git reflog`, but `HEAD` moves.
-
-So when developing an app, either keep local work on a branch and point `rev`
-at that branch, or expect to re-attach afterwards with
-`git switch -c my-work <sha>`.
-
-## Patches to xous-core
-
-Some apps need changes inside xous-core libraries. These are carried as
-`git`-format patches in `patches/`, applied to an otherwise unmodified upstream
-checkout — **not** as a fork.
-
-The distro therefore works against **stock `upstream/dev`** today. The patches
-are numbered in dependency order (`0000` first) and each one disappears the day
-its change lands upstream.
-
-| Patch | Needed by |
-| --- | --- |
-| `0000-app-manifest-fragments.patch` | **every out-of-tree app** (without it, nothing appears in the menu) |
-| `0001-tls-probe-port.patch` | `ollama-client`, `irc-client`, `email` |
-| `0002-libs-mail.patch` | `email`, `edlin` |
-| `0003-lto-thin.patch` | **all apps** — sets `lto = "thin"` in `[profile.release]` |
-
-**0000** — makes `xtask` merge manifest fragments, so out-of-tree apps can appear
-in the app menu at all. Without it, apps compile but are invisible in the
-launcher. This is the one patch the distro genuinely cannot do without.
-
-**0001** — `Tls::probe()` hardcodes port 443, so an app talking to a TLS service
-on any other port (IRC on 6697, Ollama on 11434, IMAPS 993 / SMTPS 465) can never
-run the trust-on-first-use flow and fails closed. The patch adds
-`Tls::probe_port(host, port)` and makes `probe` a wrapper for `(host, 443)`, so
-nothing existing changes behaviour.
-
-**0002** — adds `libs/mail`, a synchronous SMTP/IMAP client with no async
-runtime, and registers it as a workspace member. This is new functionality
-rather than a fix, so it is a harder sell upstream than 0001.
-
-**0003** — sets `lto = "thin"` in `[profile.release]`, the profile these apps are
-validated against on hardware. Fat LTO (the upstream default) links fine too, and
-the distro builds either way, but thin is what has been tested **on device**.
-This is the only patch that affects every app, so it is worth knowing it applies
-even though no single app requires it.
-
-One `paklapps` change is deliberately **not** carried: a personal
-`SYSTEM_STYLE` font-size tweak in `services/gam/src/lib.rs`, which would alter
-every app's appearance in a shared image.
-
-`sync.sh` applies each patch only if it is not already present, and stops with an
-error naming the patch if the upstream code moved underneath it. See
-[`patches/README.md`](patches/README.md) for how to rebase a patch and why a fork
-was rejected.
 
 ## How an app participates
 
@@ -276,6 +180,104 @@ clone fails with `SemVer::from_git: no major version`. CI works around this via
 ```sh
 git tag -a v0.10.0 -m "local build baseline"
 ```
+
+### Building an image with only some of the apps
+
+To restrict an image, **edit `image.toml`** -- clone fewer repos and sync will
+simply clone the rest for you. Either delete the `[[app]]` block, or set
+`enabled = false` to keep the entry as documentation:
+
+```toml
+[[app]]
+name = "sigchat"
+repo = "https://github.com/betrusted-io/sigchat"
+rev = "main"
+enabled = false
+```
+
+Then `./sync.sh <dir> --clean` removes the now-unwanted checkouts and fragments,
+and `--apps-only` reflects the reduced set. The shipped `image.toml` has sigchat
+disabled, so a default build already excludes it.
+
+Note that `sync.sh` still *clones* every enabled app even if you have already
+hand-cloned a subset -- that is intentional, so a partially set-up tree converges
+to a complete one. It is only the build's app list, via `--apps-only`, that
+narrows the image.
+
+
+## How it works
+
+| Concern | Lives in |
+| --- | --- |
+| Menu generation, image build | **xous-core** (`xtask`) |
+| Merging of fragments into the menu | **xous-core**, via `patches/0000` until it is upstream |
+| Each app's manifest fragment + source | **each app's repo** |
+| *Which* apps, at *which revisions* | **here** |
+
+Although currently a patch in this repo (0000), the tooling for integrating fragments into the Xous menu
+ultimately belongs upstream because menu generation (`generate_app_menus`) runs
+in-process during the build and reads the tree it is building -- it cannot be
+done from outside that tree. The app set belongs here because it changes for
+reasons the tool should not care about.
+
+### `sync.sh` checks out pinned revisions
+
+A pre-existing `apps/<name>/.git` is **never re-cloned or deleted**, so local
+commits are preserved. It *is* checked out to the revision in `image.toml`:
+
+- If that revision is a **branch** (e.g. `rev = "main"`) and your clone is on
+  that branch, nothing happens.
+- If it is a **pinned SHA**, the clone is checked out **detached** at that
+  commit. Your local work stays reachable via `git log --all` and
+  `git reflog`, but `HEAD` moves.
+
+So when developing an app, either keep local work on a branch and point `rev`
+at that branch, or expect to re-attach afterwards with
+`git switch -c my-work <sha>`.
+
+## Patches to xous-core
+
+Some apps need changes inside xous-core libraries. These are carried as
+`git`-format patches in `patches/`, applied to an otherwise unmodified upstream
+checkout — **not** as a fork.
+
+The distro therefore works against **stock `upstream/dev`** today. The patches
+are numbered in dependency order (`0000` first) and each one disappears the day
+its change lands upstream.
+
+| Patch | Needed by |
+| --- | --- |
+| `0000-app-manifest-fragments.patch` | **every out-of-tree app** (without it, nothing appears in the menu) |
+| `0001-tls-probe-port.patch` | `ollama-client`, `irc-client`, `email` |
+| `0002-libs-mail.patch` | `email`, `edlin` |
+| `0003-lto-thin.patch` | **all apps** — sets `lto = "thin"` in `[profile.release]` |
+| `0004-gam-large-system-style.patch` | **all apps** — `gam::SYSTEM_STYLE` becomes `Large` (bigger menus and text entry) |
+
+**0000** — makes `xtask` merge manifest fragments, so out-of-tree apps can appear
+in the app menu at all. Without it, apps compile but are invisible in the
+launcher. This is the one patch the distro genuinely cannot do without.
+
+**0001** — `Tls::probe()` hardcodes port 443, so an app talking to a TLS service
+on any other port (IRC on 6697, Ollama on 11434, IMAPS 993 / SMTPS 465) can never
+run the trust-on-first-use flow and fails closed. The patch adds
+`Tls::probe_port(host, port)` and makes `probe` a wrapper for `(host, 443)`, so
+nothing existing changes behaviour.
+
+**0002** — adds `libs/mail`, a synchronous SMTP/IMAP client with no async
+runtime, and registers it as a workspace member. This is new functionality
+rather than a fix, so it is a harder sell upstream than 0001.
+
+**0003** — sets `lto = "thin"` in `[profile.release]`, the profile these apps are
+validated against on hardware. Fat LTO (the upstream default) links fine too, and
+the distro builds either way, but thin is what has been tested **on device**.
+This is the only patch that affects every app, so it is worth knowing it applies
+even though no single app requires it.
+
+**0004** — raises `gam::SYSTEM_STYLE` from `Tall` (19px) to `Large` (24px). That
+single constant drives menus, modals, the status bar, chat bubbles and the
+text-entry field, so all text grows together. `ExtraLarge` (30px) is available
+but is a larger jump than the layout constants are tuned for.
+
 
 ## Notes and limits
 
