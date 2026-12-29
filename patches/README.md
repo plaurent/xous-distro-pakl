@@ -19,6 +19,7 @@ This is deliberately **not** a fork. A patch:
 | `0000-app-manifest-fragments.patch` | `xtask/src/app_manifest.rs` (+ `app_manifest_fragments.md`) | **every out-of-tree app** |
 | `0001-tls-probe-port.patch` | `libs/tls/src/lib.rs` | `email`, `ollama-client`, `irc-client` |
 | `0002-libs-mail.patch` | adds `libs/mail/`, registers it in `Cargo.toml` | `email`, `edlin` |
+| `0003-lto-thin.patch` | `Cargo.toml` `[profile.release]` | **all apps** (build profile) |
 
 All three apply cleanly in sequence to `upstream/dev` and are `git am`-formatted.
 
@@ -70,6 +71,22 @@ clients over `libs/tls`. Used by the `email` app and, since `cd06786fb`, by
 **Upstream status: not merged.** This is *new functionality* rather than a fix,
 so it is a harder sell upstream than 0001. Until it lands (or if it is rejected),
 it belongs in this distro.
+
+### 0003 -- thin LTO
+
+Switches `[profile.release]` from upstream's `lto = "fat"` to `lto = "thin"`,
+matching the profile these apps are developed and tested against on hardware.
+
+Fat LTO builds and links them fine -- the distro builds either way -- but the
+resulting binaries behave differently **on device**, and thin is the variant
+that has been validated there. It also links considerably faster, which is
+noticeable across ten apps.
+
+This is the one patch that affects every app in the image, so it is worth
+knowing it is applied even though no single app "needs" it.
+
+**Upstream status: will probably not be merged** -- it is a project-wide build
+policy choice, not a bug fix. Expect to carry it.
 
 ## One change deliberately NOT carried
 

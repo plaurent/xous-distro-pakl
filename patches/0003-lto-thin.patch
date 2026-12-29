@@ -1,0 +1,28 @@
+From: Pakl <patryk@pakl.net>
+Subject: [PATCH] Cargo.toml: use thin LTO for release builds
+
+Switch the release profile from `lto = "fat"` to `lto = "thin"`.
+
+This matches the profile the apps in this distro are developed and tested
+against on hardware. Fat LTO is the upstream default and still builds and
+links these apps, but the resulting binaries behave differently on device,
+so the distro pins the variant it is validated with.
+
+Thin LTO is also substantially faster to link, which matters when
+rebuilding a ten-app image.
+
+Nothing outside [profile.release] changes.
+---
+diff --git a/Cargo.toml b/Cargo.toml
+index 7fac3d8..b90a873 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -179,7 +179,7 @@ exclude = [
+ codegen-units = 1  # 1 better optimizations
+ debug = false
+ strip = false
+-lto = "fat"
++lto = "thin"
+ incremental = true
+ #panic = "abort" # Remove panic output, which can reduce file size
+ opt-level = "s" # z,s: Optimize for size instead of performance; 1 for easier debugging; comment out for "best performance" (but in Rust 1.72 this causes regressions)

@@ -173,6 +173,11 @@ its change lands upstream.
 | `0000-app-manifest-fragments.patch` | **every out-of-tree app** (without it, nothing appears in the menu) |
 | `0001-tls-probe-port.patch` | `ollama-client`, `irc-client`, `email` |
 | `0002-libs-mail.patch` | `email`, `edlin` |
+| `0003-lto-thin.patch` | **all apps** — sets `lto = "thin"` in `[profile.release]` |
+
+**0000** — makes `xtask` merge manifest fragments, so out-of-tree apps can appear
+in the app menu at all. Without it, apps compile but are invisible in the
+launcher. This is the one patch the distro genuinely cannot do without.
 
 **0001** — `Tls::probe()` hardcodes port 443, so an app talking to a TLS service
 on any other port (IRC on 6697, Ollama on 11434, IMAPS 993 / SMTPS 465) can never
@@ -183,6 +188,12 @@ nothing existing changes behaviour.
 **0002** — adds `libs/mail`, a synchronous SMTP/IMAP client with no async
 runtime, and registers it as a workspace member. This is new functionality
 rather than a fix, so it is a harder sell upstream than 0001.
+
+**0003** — sets `lto = "thin"` in `[profile.release]`, the profile these apps are
+validated against on hardware. Fat LTO (the upstream default) links fine too, and
+the distro builds either way, but thin is what has been tested **on device**.
+This is the only patch that affects every app, so it is worth knowing it applies
+even though no single app requires it.
 
 One `paklapps` change is deliberately **not** carried: a personal
 `SYSTEM_STYLE` font-size tweak in `services/gam/src/lib.rs`, which would alter
