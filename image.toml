@@ -11,7 +11,11 @@
 #              image.toml would check out different code next week.
 #   enabled  - optional, default true; set false to keep the entry but skip it
 #   fragment - optional, default "manifest.json" at the app repo root
-#   subdir   - optional, for apps that live inside a monorepo
+#   subdir   - optional; where to LOOK FOR the manifest inside the clone. It does
+#              not extract a subdirectory: sync.sh always clones the whole repo
+#              into apps/<name>/. Pointing repo at a monorepo therefore nests a
+#              second workspace and cargo fails with "multiple workspace roots".
+#              Give an app its own repo instead.
 
 [distro]
 # The xous-core revision this app set is built and tested against.
@@ -97,10 +101,13 @@ repo = "https://github.com/betrusted-io/sigchat"
 rev = "main"
 enabled = false
 
-# Template for an app that lives on a branch of the xous-core monorepo rather
-# than in its own repo:
+# `subdir` is only for repos that keep a manifest somewhere other than the root,
+# e.g. a repo whose layout is <repo>/apps/<name>/manifest.json:
 # [[app]]
-# name = "email"
-# repo = "git@github.com:plaurent/xous-core.git"
-# rev = "aebpbi+mail"
-# subdir = "apps/email"
+# name = "someapp"
+# repo = "git@github.com:example/someapps.git"
+# rev = "abc123..."
+# subdir = "apps/someapp"
+#
+# It is NOT a way to pull a single app out of the xous-core monorepo -- see
+# fragments/README.md for why, and what to do instead.
