@@ -107,8 +107,12 @@ distro_target=$(printf '%s\n' "$PARSED" | awk -F'\t' '$1=="distro" && $2=="targe
 # ---------------------------------------------------------------------------
 # App table, parsed once and reused by every mode.
 #
-# Emits one tab-separated record per [[app]] block:
-#   name, repo, rev, enabled, fragment, subdir
+# Emits one record per [[app]] block:
+#   name|repo|rev|enabled|fragment|subdir|in-tree
+#
+# Pipe-separated, not TAB: TAB counts as IFS whitespace, so `read` collapses runs
+# of it and empty fields (repo/rev on in-tree apps) would shift every later field
+# left by one.
 # ---------------------------------------------------------------------------
 app_records() {
     printf '%s\n' "$PARSED" | awk -F'\t' '
@@ -120,19 +124,20 @@ app_records() {
             if ($2=="enabled") { enabled=$3; next }
             if ($2=="fragment") { fragment=$3; next }
             if ($2=="subdir") { subdir=$3; next }
+            if ($2=="in-tree") { intree=$3; next }
         }
         END { flush() }
         function flush() {
             if (name == "") return
-            printf "%s\t%s\t%s\t%s\t%s\t%s\n", name, repo, rev, (enabled==""?"true":enabled), (fragment==""?"manifest.json":fragment), subdir
-            name=""; repo=""; rev=""; enabled=""; fragment=""; subdir=""
+            printf "%s|%s|%s|%s|%s|%s|%s\n", name, repo, rev, (enabled==""?"true":enabled), (fragment==""?"manifest.json":fragment), subdir, (intree==""?"false":intree)
+            name=""; repo=""; rev=""; enabled=""; fragment=""; subdir=""; intree=""
         }
     '
 }
 
 # Enabled app names, in image.toml order.
 enabled_app_names() {
-    app_records | awk -F'\t' '$4=="true" { print $1 }'
+    app_records | awk -F'|' '$4=="true" { print $1 }'
 }
 
 if [[ $APPS_ONLY -eq 1 ]]; then
@@ -208,15 +213,46 @@ app_records > /tmp/.xous-sync-apps.$$ || die "failed to parse image.toml"
 
 trap 'rm -f /tmp/.xous-sync-apps.$$' EXIT
 
-while IFS=$'\t' read -r name repo rev enabled fragment subdir; do
+while IFS='|' read -r name repo rev enabled fragment subdir intree; do
     [[ -n "$name" ]] || continue
     if [[ "$enabled" != "true" ]]; then
         note "skip: $name (disabled)"
         continue
     fi
+    enabled_names+=("$name")
+
+    # An `in-tree` app already ships inside the xous-core checkout (apps/<name>/),
+    # so there is nothing to clone: it is a workspace member already, and its
+    # source follows `xous-core-rev` like the rest of the tree. Cloning it would
+    # be actively wrong -- the repo is xous-core itself, so `git clone` into
+    # apps/<name>/ would nest a second workspace and cargo would abort with
+    # "multiple workspace roots found in the same workspace".
+    if [[ "$intree" == "true" ]]; then
+        if [[ ! -f "$APPS_DIR/$name/Cargo.toml" ]]; then
+            die "$name: in-tree app not found at apps/$name/ (check xous-core-rev)"
+        fi
+        note "in-tree: $name (from apps/$name/, follows xous-core-rev)"
+        # Only the fragment needs installing; skip the clone/checkout machinery.
+        frag_src="$APPS_DIR/$name/$fragment"
+        frag_local="$SCRIPT_DIR/fragments/$name.json"
+        if [[ -f "$frag_src" ]]; then
+            [[ $DRY_RUN -eq 1 ]] || { cp "$frag_src" "$FRAG_DIR/$name.json"; note "fragment: $name <- $fragment"; }
+            [[ $DRY_RUN -eq 1 ]] && note "would install fragment: apps/$name/$fragment -> apps/fragments/$name.json"
+        elif [[ -f "$frag_local" ]]; then
+            if [[ $DRY_RUN -eq 1 ]]; then
+                note "would install fragment: fragments/$name.json -> apps/fragments/$name.json"
+            else
+                cp "$frag_local" "$FRAG_DIR/$name.json"
+                note "fragment: $name <- (distro copy)"
+            fi
+        else
+            note "warning: $name has no manifest.json; it will not appear in the app menu"
+        fi
+        continue
+    fi
+
     [[ -n "$repo" ]] || die "app '$name' has no repo"
     [[ -n "$rev" ]] || die "app '$name' has no rev"
-    enabled_names+=("$name")
 
     dest="$APPS_DIR/$name"
     if [[ ! -d "$dest/.git" ]]; then
