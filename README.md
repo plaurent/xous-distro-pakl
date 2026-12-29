@@ -24,6 +24,7 @@ belongs here because it changes for reasons the tool should not care about.
 ```
 image.toml        # the app set: name, source, revision
 fragments/        # per-app manifest.json fragments (copied in by sync.sh)
+patches/          # small xous-core library patches, applied by sync.sh
 sync.sh           # vendor apps into a xous-core checkout
 ```
 
@@ -38,8 +39,30 @@ cd ~/Code/xous-core
 cargo xtask app-image precursor        # or: cargo xtask app-image
 ```
 
-`sync.sh` is idempotent: it clones anything missing, checks out the pinned
-revision, and copies the fragment into place.
+`sync.sh` is idempotent: it applies any outstanding xous-core patches, clones
+anything missing, checks out the pinned revision, and copies the fragment into
+place. Re-running is a no-op.
+
+## Patches to xous-core
+
+Some apps need changes inside xous-core libraries. These are carried as
+`git`-format patches in `patches/`, applied to an otherwise unmodified upstream
+checkout — **not** as a fork.
+
+| Patch | Needed by |
+| --- | --- |
+| `0001-tls-probe-port.patch` | `ollama-client`, `irc-client`, `mail` |
+
+Why it is needed: `Tls::probe()` hardcodes port 443, so an app talking to a TLS
+service on any other port (IRC on 6697, Ollama on 11434, IMAPS on 993) can never
+run the trust-on-first-use flow and fails closed. The patch adds
+`Tls::probe_port(host, port)` and makes `probe` a wrapper for `(host, 443)`, so
+nothing existing changes behaviour.
+
+`sync.sh` applies each patch only if it is not already present, and stops with an
+error naming the patch if the upstream code moved underneath it. See
+[`patches/README.md`](patches/README.md) for how to rebase a patch and why a fork
+was rejected.
 
 ## How an app participates
 

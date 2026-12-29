@@ -101,6 +101,38 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Apply xous-core patches.
+#
+# Some apps need small changes to xous-core libraries (see patches/README.md).
+# These are carried as git-format patches rather than as a fork, so that an
+# unmodified upstream checkout can still be used. Each patch is applied only if
+# it is not already present, which makes re-runs idempotent.
+# ---------------------------------------------------------------------------
+PATCH_DIR="$SCRIPT_DIR/patches"
+if [[ -d "$PATCH_DIR" ]]; then
+    for p in "$PATCH_DIR"/*.patch; do
+        [[ -e "$p" ]] || continue
+        base=$(basename "$p")
+        # Already applied? `git apply --reverse --check` succeeds only if so.
+        if git -C "$XOUS_DIR" apply --reverse --check "$p" >/dev/null 2>&1; then
+            note "patch: $base (already applied)"
+            continue
+        fi
+        if [[ $DRY_RUN -eq 1 ]]; then
+            note "would apply patch: $base"
+            continue
+        fi
+        if git -C "$XOUS_DIR" apply --check "$p" >/dev/null 2>&1; then
+            git -C "$XOUS_DIR" apply "$p" || die "failed to apply $base"
+            note "patch: $base (applied)"
+        else
+            # Either it conflicts with local edits, or the upstream code moved.
+            die "cannot apply $base: it neither applies nor is already applied.\n       If xous-core changed upstream, rebase the patch (see patches/README.md)."
+        fi
+    done
+fi
+
+# ---------------------------------------------------------------------------
 # Vendor each app.
 # ---------------------------------------------------------------------------
 APPS_DIR="$XOUS_DIR/apps"
