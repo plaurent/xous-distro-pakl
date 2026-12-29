@@ -30,7 +30,7 @@ target = "precursor"
 [[app]]
 name = "edlin"
 repo = "https://github.com/plaurent/xous-app-edlin"
-rev = "649837ee5de862f9433b68834681109d7b07d46e"
+rev = "4437754ccadf16671464b1265fc9da8b3cd48094"
 
 # Named `email` (not `mail`) because xous-core already has a `libs/mail`
 # library; that collision is why the directory and package names agree here.
