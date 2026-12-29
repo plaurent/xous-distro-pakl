@@ -30,18 +30,73 @@ sync.sh           # vendor apps into a xous-core checkout
 
 ## Using it
 
+### 1. Clone xous-core
+
 ```sh
 git clone https://github.com/betrusted-io/xous-core.git
 git -C xous-core checkout dev          # or a tag this distro targets
+```
 
-./sync.sh ~/Code/xous-core             # check out each app under apps/<name>/
+### 2. Clone the apps you want (optional)
+
+`sync.sh` clones every enabled app for you, so this step is not required. It is
+worth doing anyway if you intend to **work on** an app: sync leaves an existing
+clone alone (see the caveat below), so a clone you make here is the one it uses.
+
+Apps go in `<xous-core>/apps/<name>/`, because every app resolves its xous-core
+dependencies by relative path (`path = "../../services/gam"`). That location is
+not optional.
+
+```sh
+# The two most commonly hacked on. Directory names must match image.toml.
+git clone https://github.com/plaurent/xous-app-edlin   xous-core/apps/edlin
+git clone https://github.com/plaurent/xous-app-email   xous-core/apps/email
+```
+
+Any of the others work the same way:
+
+```sh
+git clone https://github.com/plaurent/xous-app-amber          xous-core/apps/amber
+git clone https://github.com/plaurent/xous-app-sidplayer      xous-core/apps/sidplayer
+git clone https://github.com/plaurent/xous-app-ollama-client  xous-core/apps/ollama-client
+git clone https://github.com/plaurent/xous-app-irc-client     xous-core/apps/irc-client
+git clone https://github.com/plaurent/xous-app-localwiki      xous-core/apps/localwiki
+git clone https://github.com/plaurent/xous-app-worldclock     xous-core/apps/worldclock
+git clone https://github.com/plaurent/xous-app-paklis         xous-core/apps/paklis
+git clone https://github.com/plaurent/xous-app-paklman        xous-core/apps/paklman
+```
+
+If you clone nothing, step 3 still produces a working image.
+
+### 3. Sync and build
+
+```sh
+./sync.sh ~/Code/xous-core             # patch xous-core, vendor apps, place fragments
 cd ~/Code/xous-core
-cargo xtask app-image precursor        # or: cargo xtask app-image
+cargo xtask app-image                  # add `-xip` for the XIP variant
 ```
 
 `sync.sh` is idempotent: it applies any outstanding xous-core patches, clones
-anything missing, checks out the pinned revision, and copies the fragment into
+anything missing, places the manifest fragments, and copies app sources into
 place. Re-running is a no-op.
+
+Preview without touching anything with `./sync.sh <dir> --dry-run`, and prune
+apps that are no longer in `image.toml` with `--clean`.
+
+### Caveat: `sync.sh` moves an existing clone to the pinned revision
+
+A pre-existing `apps/<name>/.git` is **never re-cloned or deleted**, so local
+commits are preserved. It *is* checked out to the revision in `image.toml`:
+
+- If that revision is a **branch** (e.g. `rev = "main"`) and your clone is on
+  that branch, nothing happens.
+- If it is a **pinned SHA**, the clone is checked out **detached** at that
+  commit. Your local work stays reachable via `git log --all` and
+  `git reflog`, but `HEAD` moves.
+
+So when developing an app, either keep local work on a branch and point `rev`
+at that branch, or expect to re-attach afterwards with
+`git switch -c my-work <sha>`.
 
 ## Patches to xous-core
 

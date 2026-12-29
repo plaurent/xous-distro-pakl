@@ -258,5 +258,10 @@ if [[ $DRY_RUN -eq 1 ]]; then
     note "dry run complete"
 else
     note "done. build with:"
-    note "  cd $XOUS_DIR && cargo xtask app-image ${distro_target}"
+    # `distro_target` records the intended board but is NOT a command-line
+    # argument: `cargo xtask app-image` takes no target argument ("precursor" is
+    # not one), and any positional args after the subcommand are an explicit app
+    # list rather than a target.
+    [[ -n "$distro_target" ]] && note "target: $distro_target (from image.toml [distro])"
+    note "  cd $XOUS_DIR && cargo xtask app-image"
 fi
