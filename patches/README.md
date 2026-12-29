@@ -16,8 +16,8 @@ This is deliberately **not** a fork. A patch:
 
 | Patch | Touches | Needed by |
 | --- | --- | --- |
-| `0001-tls-probe-port.patch` | `libs/tls/src/lib.rs` | `mail`, `ollama-client`, `irc-client` |
-| `0002-libs-mail.patch` | adds `libs/mail/`, registers it in `Cargo.toml` | `mail`, `edlin` |
+| `0001-tls-probe-port.patch` | `libs/tls/src/lib.rs` | `email`, `ollama-client`, `irc-client` |
+| `0002-libs-mail.patch` | adds `libs/mail/`, registers it in `Cargo.toml` | `email`, `edlin` |
 
 Both apply cleanly in sequence to `upstream/dev` and are `git am`-formatted.
 
@@ -31,7 +31,7 @@ connection fails closed.
 | --- | --- | --- |
 | `irc-client` | 6697 | **Yes** — calls `probe_port(host, port)` |
 | `ollama-client` | configurable (11434) | **Yes** — calls `probe_port(host, config.port)` |
-| `mail` | 993 / 465 | **Yes** — `src/mailapp.rs` calls `probe_port(host, port)` for IMAPS/SMTPS before connecting |
+| `email` | 993 / 465 | **Yes** — `src/email_app.rs` calls `probe_port(host, port)` for IMAPS/SMTPS before connecting |
 | `sidplayer` | 443 | No — `tls.accessible()` → `probe()` → 443 is correct for it |
 | `localwiki` | 443 | No — same |
 
@@ -44,7 +44,7 @@ app talking to a non-HTTPS TLS service.
 ### 0002 — `libs/mail`
 
 A new library (`libs/mail`, 601 lines) providing synchronous SMTP and IMAP
-clients over `libs/tls`. Used by the `mail` app and, since `cd06786fb`, by
+clients over `libs/tls`. Used by the `email` app and, since `cd06786fb`, by
 `edlin` too.
 
 - No async runtime, no tokio — drives the protocols directly over TLS streams,

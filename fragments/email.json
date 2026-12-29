@@ -1,0 +1,14 @@
+{
+    "email": {
+        "context_name": "email",
+        "menu_name": {
+            "appmenu.email": {
+                "en": "Email",
+                "en-tts": "Email",
+                "fr": "Courriel",
+                "ja": "メール",
+                "zh": "电子邮件"
+            }
+        }
+    }
+}

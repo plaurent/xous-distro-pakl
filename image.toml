@@ -26,12 +26,11 @@ name = "edlin"
 repo = "https://github.com/plaurent/xous-app-edlin"
 rev = "main"
 
-# NOTE: the mail crate's *package* name is `mailapp` (xous-core already has a
-# library called `mail`). The directory must stay `mail` for its relative paths
-# to resolve, but the manifest key and the app-image argument are `mailapp`.
+# Named `email` (not `mail`) because xous-core already has a `libs/mail`
+# library; that collision is why the directory and package names agree here.
 [[app]]
-name = "mail"
-repo = "https://github.com/plaurent/xous-app-mail"
+name = "email"
+repo = "https://github.com/plaurent/xous-app-email"
 rev = "main"
 
 [[app]]
@@ -95,7 +94,7 @@ enabled = false
 # Template for an app that lives on a branch of the xous-core monorepo rather
 # than in its own repo:
 # [[app]]
-# name = "mail"
+# name = "email"
 # repo = "git@github.com:plaurent/xous-core.git"
 # rev = "aebpbi+mail"
-# subdir = "apps/mail"
+# subdir = "apps/email"

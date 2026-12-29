@@ -51,7 +51,7 @@ checkout — **not** as a fork.
 
 | Patch | Needed by |
 | --- | --- |
-| `0001-tls-probe-port.patch` | `ollama-client`, `irc-client`, `mail` |
+| `0001-tls-probe-port.patch` | `ollama-client`, `irc-client`, `email` |
 
 **0001** — `Tls::probe()` hardcodes port 443, so an app talking to a TLS service
 on any other port (IRC on 6697, Ollama on 11434, IMAPS 993 / SMTPS 465) can never
