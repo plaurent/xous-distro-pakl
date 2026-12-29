@@ -176,6 +176,7 @@ its change lands upstream.
 | `0001-tls-probe-port.patch` | `ollama-client`, `irc-client`, `email` |
 | `0002-libs-mail.patch` | `email`, `edlin` |
 | `0003-lto-thin.patch` | **all apps** — sets `lto = "thin"` in `[profile.release]` |
+| `0004-gam-large-system-style.patch` | **all apps** — `gam::SYSTEM_STYLE` becomes `Large` (bigger menus and text entry) |
 
 **0000** — makes `xtask` merge manifest fragments, so out-of-tree apps can appear
 in the app menu at all. Without it, apps compile but are invisible in the
@@ -196,6 +197,11 @@ validated against on hardware. Fat LTO (the upstream default) links fine too, an
 the distro builds either way, but thin is what has been tested **on device**.
 This is the only patch that affects every app, so it is worth knowing it applies
 even though no single app requires it.
+
+**0004** — raises `gam::SYSTEM_STYLE` from `Tall` (19px) to `Large` (24px). That
+single constant drives menus, modals, the status bar, chat bubbles and the
+text-entry field, so all text grows together. `ExtraLarge` (30px) is available
+but is a larger jump than the layout constants are tuned for.
 
 One `paklapps` change is deliberately **not** carried: a personal
 `SYSTEM_STYLE` font-size tweak in `services/gam/src/lib.rs`, which would alter

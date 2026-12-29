@@ -20,8 +20,9 @@ This is deliberately **not** a fork. A patch:
 | `0001-tls-probe-port.patch` | `libs/tls/src/lib.rs` | `email`, `ollama-client`, `irc-client` |
 | `0002-libs-mail.patch` | adds `libs/mail/`, registers it in `Cargo.toml` | `email`, `edlin` |
 | `0003-lto-thin.patch` | `Cargo.toml` `[profile.release]` | **all apps** (build profile) |
+| `0004-gam-large-system-style.patch` | `services/gam/src/lib.rs` | **all apps** (global UI style) |
 
-All three apply cleanly in sequence to `upstream/dev` and are `git am`-formatted.
+All five apply cleanly in sequence to `upstream/dev` and are `git am`-formatted.
 
 ### 0000 -- app manifest fragments
 
@@ -100,6 +101,23 @@ it is applied even though no single app "needs" it.
 
 **Upstream status: will probably not be merged** -- it is a project-wide build
 policy choice, not a bug fix. Expect to carry it.
+
+### 0004 -- Large system glyph style
+
+Raises `gam::SYSTEM_STYLE` from `GlyphStyle::Tall` (19px) to `GlyphStyle::Large`
+(24px). `SYSTEM_STYLE` is the single global style used across the shell: menus,
+modal dialogs, the status bar, chat bubbles and, through
+`modals::DEFAULT_STYLE`, the IME text-entry field -- so this enlarges all of them
+together, which is the point.
+
+`ExtraLarge` (30px) is available and was considered, but it is 1.6x `Tall`
+rather than 1.26x, and the fixed-size constants in `gam/src/layouts/` are tuned
+around the smaller heights. `Large` is the larger option that does not risk
+clipping.
+
+Like 0003, this affects every app in the image because the style is global.
+
+**Upstream status: personal preference**, not a bug fix. Expect to carry it.
 
 ## One change deliberately NOT carried
 
