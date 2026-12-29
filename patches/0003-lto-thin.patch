@@ -12,15 +12,16 @@ and fat LTO is the more aggressive of the two modes.
 
 WHAT IT BREAKS
 
-With `lto = "fat"`, float routines reached through libm (which Xous pulls
-in via compiler_builtins) can be mis-eliminated. The visible symptom is in
-retrobasic: some trig functions such as SIN/COS/TAN return wrong values,
-and other functions crash outright. The code paths are ordinary f64
-methods, so the fault is in the optimisation, not in the callers.
+On hardware, `lto = "fat"` produces binaries in which - among other things
+- some trig functions in retrobasic return wrong values and others crash.
+Changing only this setting to `lto = "thin"` makes those programs behave
+correctly again, so the difference is in the optimisation rather than in
+the application code. The precise mechanism inside fat LTO has not been
+isolated.
 
-`lto = "thin"` keeps cross-crate optimisation but is far less eager about
-discarding symbols, and the same programs behave correctly. It also links
-substantially faster, which matters across ten apps.
+`lto = "thin"` keeps cross-crate optimisation but is less aggressive about
+discarding code, and the same programs then behave correctly. It also
+links substantially faster, which matters across ten apps.
 
 Fat LTO still builds and links everything, so this is not a compile fix
 -- the difference only shows up at runtime, on hardware.

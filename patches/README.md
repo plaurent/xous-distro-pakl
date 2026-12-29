@@ -79,14 +79,16 @@ Switches `[profile.release]` from upstream's `lto = "fat"` to `lto = "thin"`.
 **Why.** Link Time Optimization lumps the whole program together so the linker
 can see what is used and drop what is not -- very useful for saving storage on a
 small device, but sometimes it gets too aggressive, and `fat` is the more
-aggressive of the two modes. With `fat`, float routines reached through libm
-(via `compiler_builtins`) can be mis-eliminated: in retrobasic, some trig
-functions such as `SIN`/`COS`/`TAN` return wrong values and other functions
-crash outright. Those call sites are ordinary `f64` methods, so the fault is in
-the optimisation rather than the code.
+aggressive of the two modes.
 
-`thin` keeps cross-crate optimisation while being far less eager about
-discarding symbols, and the same programs behave correctly. It also links
+Concretely: on hardware, a `fat`-LTO build has some retrobasic trig functions
+(such as `SIN`/`COS`/`TAN`) returning wrong values, and other functions
+crashing. Changing only this setting to `thin` makes them behave correctly, so
+the difference is in the optimisation rather than the application code. The
+precise mechanism inside fat LTO has not been isolated.
+
+`thin` keeps cross-crate optimisation while being less aggressive about
+discarding code, and the same programs then behave correctly. It also links
 substantially faster, which matters across ten apps.
 
 Fat LTO still builds and links everything, so this is **not** a compile fix --
