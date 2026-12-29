@@ -53,9 +53,10 @@ any patch that fails to apply.
 worth doing anyway if you intend to **work on** an app: sync leaves an existing
 clone alone (see the caveat below), so a clone you make here is the one it uses.
 
-Apps go in `<xous-core>/apps/<name>/`, because every app resolves its xous-core
-dependencies by relative path (`path = "../../services/gam"`). That location is
-not optional.
+Apps go in `xous-core/apps/<name>/`, because every app resolves its xous-core
+dependencies by relative path (`path = "../../services/gam"`).
+
+The following git clone commands place the repos into the appropriate subdirectories, under `xous-core/apps/`:
 
 ```sh
 # The two most commonly hacked on. Directory names must match image.toml.
@@ -76,7 +77,7 @@ git clone https://github.com/plaurent/xous-app-paklis         xous-core/apps/pak
 git clone https://github.com/plaurent/xous-app-paklman        xous-core/apps/paklman
 ```
 
-If you clone nothing, step 3 still produces a working image.
+Again, cloning these repos is optional -- step 3 will clone the (remaining) repos specified by `image.toml` to produce the working image.
 
 ### 3. Sync / Patch and build
 
